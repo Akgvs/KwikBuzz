@@ -1,0 +1,109 @@
+x-app-build: &app-build
+  image: krikbuzz-live:latest
+  build:
+    context: .
+    dockerfile: Dockerfile
+    args:
+      VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-${CLERK_PUBLISHABLE_KEY:-}}
+
+services:
+  # Internal Redis for G1 multi-instance Pub/Sub + leaderboard (works even when outbound 6379 is blocked).
+  # @upstash/redis & @upstash/ratelimit still connect to Upstash over HTTPS (443) via .env.
+  redis:
+    image: redis:7-alpine
+    container_name: krikbuzz-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  hub-1:
+    <<: *app-build
+    container_name: krikbuzz-hub-1
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "4001"
+      INSTANCE_ID: hub-1
+      NODE_ENV: production
+      AUTO_INIT_DB: "true"
+      REDIS_URL: ${DOCKER_REDIS_URL:-redis://redis:6379}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://aws.api.smith.langchain.com}
+      LANGSMITH_AGENT_ID: ${LANGSMITH_AGENT_ID:-kwikbuzz}
+      LANGSMITH_AGENT_ENVIRONMENT: ${LANGSMITH_AGENT_ENVIRONMENT:-development}
+      LANGSMITH_TRACING_BACKGROUND: ${LANGSMITH_TRACING_BACKGROUND:-true}
+      LANGCHAIN_CALLBACKS_BACKGROUND: ${LANGCHAIN_CALLBACKS_BACKGROUND:-true}
+    expose:
+      - "4001"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 5
+
+  hub-2:
+    <<: *app-build
+    container_name: krikbuzz-hub-2
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "4002"
+      INSTANCE_ID: hub-2
+      NODE_ENV: production
+      AUTO_INIT_DB: "false"
+      REDIS_URL: ${DOCKER_REDIS_URL:-redis://redis:6379}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://aws.api.smith.langchain.com}
+      LANGSMITH_AGENT_ID: ${LANGSMITH_AGENT_ID:-kwikbuzz}
+      LANGSMITH_AGENT_ENVIRONMENT: ${LANGSMITH_AGENT_ENVIRONMENT:-development}
+      LANGSMITH_TRACING_BACKGROUND: ${LANGSMITH_TRACING_BACKGROUND:-true}
+      LANGCHAIN_CALLBACKS_BACKGROUND: ${LANGCHAIN_CALLBACKS_BACKGROUND:-true}
+    expose:
+      - "4002"
+    depends_on:
+      redis:
+        condition: service_healthy
+      hub-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4002/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 5
+
+  gateway:
+    <<: *app-build
+    container_name: krikbuzz-gateway
+    restart: unless-stopped
+    command: ["node", "backend/gateway.js"]
+    environment:
+      NODE_ENV: production
+      GATEWAY_PORT: "4000"
+      HUB_TARGETS: http://hub-1:4001,http://hub-2:4002
+    ports:
+      - "4000:4000"
+    depends_on:
+      hub-1:
+        condition: service_healthy
+      hub-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5s
+      retries: 5
+
+volumes:
+  redis_data:

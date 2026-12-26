@@ -1,0 +1,34 @@
+{
+  "name": "@krikbuzz/backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js",
+    "gateway": "node gateway.js",
+    "db:init": "node db/neon.js --init",
+    "db:seed-admin": "node db/neon.js --seed-admin",
+    "feed:test": "node services/liveCricketFeed.js",
+    "test": "node --test tests/**/*.test.js"
+  },
+  "dependencies": {
+    "@clerk/backend": "^3.41.0",
+    "@langchain/core": "^0.3.40",
+    "@langchain/google-genai": "^0.1.8",
+    "@langchain/openai": "^0.4.2",
+    "@neondatabase/serverless": "^1.2.2",
+    "@upstash/ratelimit": "^2.0.5",
+    "@upstash/redis": "^1.34.5",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.2",
+    "langsmith": "^0.3.87",
+    "pg": "^8.13.1",
+    "ws": "^8.18.0",
+    "zod": "^3.24.2"
+  }
+}
