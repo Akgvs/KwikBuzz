@@ -7,6 +7,7 @@ export default function ChatPanel({
   messages,
   user,
   token,
+  getFreshToken,
   wsStatus,
   sendWsChat,
   chatError,
@@ -21,19 +22,24 @@ export default function ChatPanel({
 
   async function handleSend(e) {
     e.preventDefault();
-    if (!user || !token) {
-      onRequireAuth();
-      return;
-    }
-
     const clean = text.trim();
     if (!clean) return;
 
     setLocalError('');
     onClearChatError?.();
 
+    const activeToken = (await getFreshToken?.().catch(() => '')) || token;
+    if (!user && !activeToken) {
+      onRequireAuth();
+      return;
+    }
+    if (!activeToken) {
+      setLocalError('Session is still syncing — please try again in a moment.');
+      return;
+    }
+
     // Primary: send directly via WebSocket when live
-    if (wsStatus === 'live' && sendWsChat?.(clean)) {
+    if (wsStatus === 'live' && sendWsChat?.(clean, activeToken)) {
       setText('');
       return;
     }
@@ -41,7 +47,7 @@ export default function ChatPanel({
     // Fallback: HTTP POST /api/matches/:id/chat
     setSending(true);
     try {
-      await api.sendChat(matchId, token, clean);
+      await api.sendChat(matchId, activeToken, clean);
       setText('');
     } catch (err) {
       setLocalError(err.message);

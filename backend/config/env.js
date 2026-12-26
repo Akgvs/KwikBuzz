@@ -24,7 +24,8 @@ export function loadConfig(overrides = {}) {
     nodeEnv,
     port: Number(overrides.port ?? process.env.PORT ?? 4001),
     instanceId: overrides.instanceId ?? process.env.INSTANCE_ID ?? 'hub-1',
-    corsOrigin: overrides.corsOrigin ?? process.env.CORS_ORIGIN ?? '*',
+    corsOrigin:
+      (overrides.corsOrigin ?? process.env.CORS_ORIGIN ?? '').trim() || '*',
     databaseUrl: overrides.databaseUrl ?? envVal('DATABASE_URL'),
     directDatabaseUrl:
       overrides.directDatabaseUrl ||

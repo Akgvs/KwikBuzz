@@ -120,10 +120,16 @@ export function useMatchSocket({
     };
   }, [matchId, token]);
 
-  function sendChat(text) {
+  function sendChat(text, overrideToken = '') {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'chat_send', text }));
+      ws.send(
+        JSON.stringify({
+          type: 'chat_send',
+          text,
+          ...(overrideToken ? { token: overrideToken } : {}),
+        })
+      );
       return true;
     }
     return false;

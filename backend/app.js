@@ -43,9 +43,15 @@ export function createApp({
         ? createClerkClient({ secretKey: config.clerkSecretKey })
         : null;
 
+  const allowedOrigins = config.corsOrigin
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
   app.use(
     cors({
-      origin: config.corsOrigin === '*' ? true : config.corsOrigin.split(','),
+      origin:
+        config.corsOrigin === '*' || allowedOrigins.length === 0 ? true : allowedOrigins,
       credentials: true,
     })
   );

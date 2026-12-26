@@ -179,6 +179,13 @@ export function createWsHub({
       }
 
       if (msg?.type === 'chat_send') {
+        if (!clientState.user && msg.token && authenticateToken) {
+          try {
+            clientState.user = await authenticateToken(msg.token);
+          } catch {
+            // Keep null so 401 is returned below
+          }
+        }
         if (!clientState.user) {
           ws.send(
             JSON.stringify({ type: 'chat_error', code: 401, error: 'Authentication required to chat' })

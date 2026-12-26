@@ -52,7 +52,19 @@ export default function App({ hasClerk = false, clerkAuth = null }) {
 
   const lastSeq = balls.length > 0 ? balls[balls.length - 1].seq : 0;
 
-  // Sync Clerk Core 3 session token and close modal immediately when signed in
+  const getFreshToken = useCallback(async () => {
+    if (clerkAuth?.isSignedIn && clerkAuth?.getToken) {
+      const fresh = await clerkAuth.getToken();
+      if (fresh) {
+        setToken(fresh);
+        localStorage.setItem('krikbuzz_token', fresh);
+        return fresh;
+      }
+    }
+    return token;
+  }, [clerkAuth?.isSignedIn, clerkAuth?.getToken, token]);
+
+  // Sync Clerk Core 3 session token and refresh every 45s (Clerk JWTs expire in 60s)
   useEffect(() => {
     if (!clerkAuth?.isLoaded) return;
     if (!clerkAuth.isSignedIn) return;
@@ -78,15 +90,15 @@ export default function App({ hasClerk = false, clerkAuth = null }) {
     }
 
     let cancelled = false;
-    (async () => {
+    async function syncSession() {
       try {
         const clerkJwt = await clerkAuth.getToken();
         if (!clerkJwt || cancelled) return;
+        setToken(clerkJwt);
+        localStorage.setItem('krikbuzz_token', clerkJwt);
         const { user: syncedUser } = await api.me(clerkJwt);
         if (!cancelled) {
-          setToken(clerkJwt);
           setUser(syncedUser);
-          localStorage.setItem('krikbuzz_token', clerkJwt);
           localStorage.setItem('krikbuzz_user', JSON.stringify(syncedUser));
         }
       } catch (err) {
@@ -94,9 +106,13 @@ export default function App({ hasClerk = false, clerkAuth = null }) {
           console.error('[auth] Clerk session sync error:', err?.message || err);
         }
       }
-    })();
+    }
+
+    syncSession();
+    const refreshId = setInterval(syncSession, 45_000);
     return () => {
       cancelled = true;
+      clearInterval(refreshId);
     };
   }, [clerkAuth?.isLoaded, clerkAuth?.isSignedIn, clerkAuth?.userId]);
 
@@ -464,6 +480,7 @@ export default function App({ hasClerk = false, clerkAuth = null }) {
                     messages={chatMessages}
                     user={user}
                     token={token}
+                    getFreshToken={getFreshToken}
                     wsStatus={wsStatus}
                     sendWsChat={sendWsChat}
                     chatError={chatError}
@@ -519,6 +536,7 @@ export default function App({ hasClerk = false, clerkAuth = null }) {
                   messages={chatMessages}
                   user={user}
                   token={token}
+                  getFreshToken={getFreshToken}
                   wsStatus={wsStatus}
                   sendWsChat={sendWsChat}
                   chatError={chatError}
