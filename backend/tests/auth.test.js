@@ -134,6 +134,34 @@ async function startServer() {
   };
 }
 
+test('GET /api/ping returns ok without touching database or Redis', async () => {
+  const config = loadConfig({
+    nodeEnv: 'test',
+    jwtSecret: 'test-jwt-secret-key-at-least-32-chars',
+    instanceId: 'hub-ping-test',
+  });
+  const throwingDb = {
+    async query() {
+      throw new Error('DB must not be queried by /api/ping');
+    },
+  };
+  const app = createApp({ db: throwingDb, redis: null, config, clerkClient: null });
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/ping`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.status, 'ok');
+    assert.equal(body.instanceId, 'hub-ping-test');
+    assert.equal(typeof body.uptimeSeconds, 'number');
+    assert.equal(typeof body.ts, 'number');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('GET /api/health returns status ok', async () => {
   const srv = await startServer();
   try {

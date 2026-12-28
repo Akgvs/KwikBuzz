@@ -151,6 +151,16 @@ export function createApp({
     }
   );
 
+  // Lightweight keep-alive target for external 10-minute cron pings (no DB/Redis wakeups)
+  app.get('/api/ping', (_req, res) => {
+    res.status(200).json({
+      status: 'ok',
+      instanceId: config.instanceId,
+      uptimeSeconds: Math.floor(process.uptime()),
+      ts: Date.now(),
+    });
+  });
+
   app.get('/api/health', async (_req, res) => {
     const [dbStatus, redisStatus, upstashRestStatus] = await Promise.all([
       checkDbHealth(db),
